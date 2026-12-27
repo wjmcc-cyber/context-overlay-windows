@@ -5,8 +5,19 @@ import type { WindowsAssistPreferences } from '../shared/windows-assist'
 
 const desktopInfo: DesktopInfo = Object.freeze({
   appName: 'Context Overlay', integration: 'ChatGPT',
+  copyTranscript: (text: string) => ipcRenderer.invoke('notes:copy', text),
+  speechAvailable: () => ipcRenderer.invoke('notes:available'),
+  armAudio: (consent: boolean) => ipcRenderer.invoke('notes:arm', consent),
+  cancelAudio: () => ipcRenderer.invoke('notes:cancel'),
+  transcribeAudio: (pcm: Uint8Array) => ipcRenderer.invoke('notes:transcribe', pcm),
+  onAudioStop: (callback: () => void) => {
+    const stop = (): void => callback()
+    ipcRenderer.on('notes:stop', stop)
+    return () => { ipcRenderer.removeListener('notes:stop', stop) }
+  },
   getWindowState: () => ipcRenderer.invoke('window:get-state'),
   setAlwaysOnTop: (value: boolean) => ipcRenderer.invoke('window:set-always-on-top', value),
+  setChatZoom: (percent: number) => ipcRenderer.invoke('window:chat-zoom', percent),
   setOpacity: (value: number) => ipcRenderer.invoke('window:set-opacity', value),
   setCaptureProtection: (value: boolean) => ipcRenderer.invoke('window:set-capture-protection', value),
   setHighlightAssist: (value: boolean) => ipcRenderer.invoke('window:set-highlight-assist', value),
@@ -23,6 +34,8 @@ const desktopInfo: DesktopInfo = Object.freeze({
   toggleMaximizeWindow: () => ipcRenderer.invoke('window:maximize'),
   closeWindow: () => ipcRenderer.invoke('window:close'),
   quit: () => ipcRenderer.invoke('window:quit'),
+  saveSession: (id: string, draft: import('../shared/sessions').SessionDraft) => ipcRenderer.invoke('sessions:save', id, draft),
+  deleteSession: (id: string, key: string) => ipcRenderer.invoke('sessions:delete', id, key),
   getWorkspaces: () => ipcRenderer.invoke('workspaces:get'),
   createWorkspace: (name: string) => ipcRenderer.invoke('workspaces:create', name),
   selectWorkspace: (id: string) => ipcRenderer.invoke('workspaces:select', id),

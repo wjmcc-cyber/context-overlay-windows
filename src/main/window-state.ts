@@ -2,12 +2,15 @@ import { DEFAULT_SHORTCUT, parseShortcut } from './shortcut.ts'
 import { DEFAULT_WINDOWS_ASSIST, windowsAssistPreferences } from '../shared/windows-assist.ts'
 import type { WindowsAssistPreferences } from '../shared/windows-assist.ts'
 
+import { normalizeChatZoom } from './reading-controls.ts'
+
 export interface Bounds { x: number; y: number; width: number; height: number }
 export interface SavedWindowState {
   version: 1
   bounds?: Bounds
   alwaysOnTop: boolean
   maximized: boolean
+  chatZoom?: number
   opacity: number
   shortcut: string
   captureProtection: boolean
@@ -17,7 +20,7 @@ export interface SavedWindowState {
 
 export const MIN_WIDTH = 480
 export const MIN_HEIGHT = 400
-export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false, highlightAssist: false, windowsAssist: DEFAULT_WINDOWS_ASSIST }
+export const DEFAULT_STATE: SavedWindowState = { version: 1, alwaysOnTop: false, maximized: false, chatZoom: 100, opacity: 1, shortcut: DEFAULT_SHORTCUT, captureProtection: false, highlightAssist: false, windowsAssist: DEFAULT_WINDOWS_ASSIST }
 
 export function normalizeOpacity(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('Expected finite opacity')
@@ -44,6 +47,7 @@ export function parseWindowState(value: unknown): SavedWindowState {
   }
   return {
     version: 1, alwaysOnTop: state.alwaysOnTop, maximized: state.maximized,
+    chatZoom: typeof state.chatZoom === 'number' && Number.isFinite(state.chatZoom) ? normalizeChatZoom(state.chatZoom) : 100,
     opacity: state.opacity === undefined ? 1 : normalizeOpacity(state.opacity),
     shortcut: state.shortcut === undefined ? DEFAULT_SHORTCUT : parseShortcut(state.shortcut),
     captureProtection: state.captureProtection === undefined ? false : state.captureProtection as boolean,

@@ -171,16 +171,23 @@ export async function checkHighlights(overlay: OverlayWindow): Promise<void> {
     await assert.rejects(submitHighlight(remote, 'Synthetic draft that will be edited.', () => true), /prepared message changed/)
     assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 3, 'edited draft is never sent')
     await remote.executeJavaScript("document.querySelector('form button').disabled=false; document.querySelector('[contenteditable]').innerHTML=''")
-    const workspaceId = overlay.workspaces.getState().data.selectedId
-    const start = () => local.executeJavaScript(`window.contextOverlay.newWorkspaceChat(${JSON.stringify(workspaceId)}, ${overlay.workspaces.getState().revision})`)
-    await overlay.workspaces.update(workspaceId, { instructions: 'Synthetic workspace instructions', autoLoadContext: true, autoSendContext: false })
-    assert.match((await start()).message, /prepared in ChatGPT/)
-    assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 3)
-    await overlay.workspaces.update(workspaceId, { autoSendContext: true })
-    assert.match((await start()).message, /Could not confirm/, 'existing draft blocks a new chat')
-    await remote.executeJavaScript("document.querySelector('[contenteditable]').innerHTML=''")
-    assert.match((await start()).message, /Send clicked once/)
-    assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 4)
+    const previousWorkspace = overlay.workspaces.getState().data.selectedId
+    const workspaceId = overlay.workspaces.create('Isolated synthetic chat').data.selectedId
+    try {
+      const start = () => local.executeJavaScript(`window.contextOverlay.newWorkspaceChat(${JSON.stringify(workspaceId)}, ${overlay.workspaces.getState().revision})`)
+      await overlay.workspaces.update(workspaceId, { instructions: 'Synthetic workspace instructions', autoLoadContext: true, autoSendContext: false })
+      assert.match((await start()).message, /prepared in ChatGPT/)
+      assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 3)
+      await overlay.workspaces.update(workspaceId, { autoSendContext: true })
+      assert.match((await start()).message, /Could not confirm/, 'existing draft blocks a new chat')
+      await remote.executeJavaScript("document.querySelector('[contenteditable]').innerHTML=''")
+      assert.match((await start()).message, /Send clicked once/)
+      assert.equal(await remote.executeJavaScript('window.__sendVariants.length'), 4)
+    } finally {
+      overlay.workspaces.select(previousWorkspace)
+      overlay.workspaces.remove(workspaceId, 'Isolated synthetic chat')
+      await overlay.workspaces.flush()
+    }
     await remote.executeJavaScript(`(() => {
       document.querySelector('form').remove();
       const editor=document.createElement('div'); editor.contentEditable='plaintext-only'; editor.setAttribute('role','textbox');

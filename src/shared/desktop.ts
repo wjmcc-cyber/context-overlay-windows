@@ -7,8 +7,15 @@ import type { AllowedApp, WindowsAssistPreferences, WindowsAssistState } from '.
 export interface DesktopInfo {
   readonly appName: 'Context Overlay'
   readonly integration: 'ChatGPT'
+  copyTranscript(text: string): Promise<void>
+  speechAvailable(): Promise<boolean>
+  armAudio(consent: boolean): Promise<void>
+  cancelAudio(): Promise<void>
+  transcribeAudio(pcm: Uint8Array): Promise<string>
+  onAudioStop(callback: () => void): () => void
   getWindowState(): Promise<DesktopWindowState>
   setAlwaysOnTop(value: boolean): Promise<DesktopWindowState>
+  setChatZoom(percent: number): Promise<void>
   setOpacity(value: number): Promise<DesktopWindowState>
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setHighlightAssist(value: boolean): Promise<void>
@@ -25,6 +32,8 @@ export interface DesktopInfo {
   toggleMaximizeWindow(): Promise<void>
   closeWindow(): Promise<void>
   quit(): Promise<void>
+  saveSession(id: string, draft: import('./sessions').SessionDraft): Promise<WorkspaceState>
+  deleteSession(id: string, key: string): Promise<WorkspaceState>
   getWorkspaces(): Promise<WorkspaceState>
   createWorkspace(name: string): Promise<WorkspaceState>
   selectWorkspace(id: string): Promise<WorkspaceState>
@@ -78,6 +87,7 @@ export interface DesktopWindowState {
   shortcut: string
   activeShortcut: string | null
   shortcutError: string | null
+  chatZoom: number
   opacity: number
   alwaysOnTop: boolean
   alwaysOnTopActive: boolean

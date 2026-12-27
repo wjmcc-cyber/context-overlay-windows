@@ -95,3 +95,38 @@ button:disabled { opacity: 0.5; cursor: default; }
 .visual-frame { position: relative; margin: 10px 0; }
 .visual-frame canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
 .visual-box { position: absolute; outline: 2px solid #19dbbd; background: #19dbbd30; pointer-events: none; }
+.notes-controls { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; background: #101820; padding: 8px 0; }
+.notes-controls strong { color: #ffb29e; margin-right: auto; }
+.notes-panel textarea { width: 100%; resize: vertical; }
+.notes-panel[data-active="true"] { position: sticky; top: 0; z-index: 3; background: #101820; }
+.notes-panel[data-active="true"] > :is(h2,select,label,button,p:first-of-type) { display: none; }
+.notes-panel[data-active="true"] .notes-controls { border-left: 4px solid #ff8066; padding-left: 8px; }
+.notes-panel select { max-width: 100%; }
+.session-notes { border-bottom: 1px solid #29343e; overflow-wrap: anywhere; }
+.session-notes summary { cursor: pointer; font-size: 14px; font-weight: 600; color: #9bdecc; }
+.session-notes article { border-top: 1px solid #35434b; padding: 12px 0; }
+.session-notes button, .session-notes select { margin: 4px 6px 4px 0; }
+.session-notes p { color: #adbdc7; line-height: 1.5; }
+.session-notes [role="status"] { color: #9bdecc; }
+.session-notes input[type="search"] { display: block; }
+.reading-strip, .reading-status { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 6px 16px; }
+.reading-strip button { min-height: 34px; min-width: 36px; }
+.reading-strip button:first-child { margin-right: auto; }
+.reading-status { font-size: 12px; color: #c4d3df; gap: 12px; }
+.reading-status strong { color: #9bdecc; }
+.reading-help { margin: 4px 16px 12px; font-size: 12px; line-height: 1.55; color: #bacbd5; }
+.settings-panel :focus-visible { outline: 2px solid #a8e8d7; outline-offset: 2px; scroll-margin: 12px; }
+.settings-panel :is(input, select, textarea, button, summary) { -webkit-app-region: no-drag; }
+.settings-panel summary { cursor: pointer; }
+.settings-panel [role="alert"] { color: #ffcfaa; }
+@media (forced-colors: active) {
+  .settings-panel :focus-visible { outline: 3px solid Highlight; }
+  .settings-panel button { border: 1px solid ButtonText; }
+  .settings-panel button:disabled { color: GrayText; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel * { transition: none; animation: none; scroll-behavior: auto; }
+}
+.settings-jump { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 16px 12px; border-bottom: 1px solid #29343e; }
+.settings-jump button { min-height: 32px; font-size: 12px; padding: 6px 9px; background: #152631; color: #c1ebdf; }
+.settings-panel [id^="jump-"]:focus-visible { outline-offset: -3px; }

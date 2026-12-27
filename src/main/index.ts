@@ -28,6 +28,7 @@ if (!app.requestSingleInstanceLock()) {
     event.preventDefault()
     if (savingBeforeQuit) return
     savingBeforeQuit = true
+    overlay.setSettingsOpen(false)
     // Stop imports before the final workspace flush so no late file reference is lost.
     void overlay.imports.shutdown().then(() => Promise.all([overlay!.persist(), overlay!.provider.flush(), overlay!.workspaces.flush()])).catch(() => {
       console.error('Browser session could not be flushed before exit.')
@@ -45,8 +46,15 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.whenReady().then(async () => {
-    session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
-    session.defaultSession.setPermissionCheckHandler(() => false)
+
+    const localAudio = (contents: Electron.WebContents | null): boolean => !!overlay && !!contents &&
+      contents === overlay.window.webContents && overlay.audioAllowed()
+    session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+      callback(permission === 'media' && localAudio(contents) && details.isMainFrame && 'mediaTypes' in details &&
+        details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'audio')
+    })
+    session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
+      permission === 'media' && localAudio(contents) && details.mediaType === 'audio')
     const store = new WindowStore(app.getPath('userData'))
     const { state, error } = await store.load()
     const workspaces = new WorkspaceStore(app.getPath('userData'))

@@ -20,7 +20,26 @@ import { HighlightAssistant } from './highlight-assistant.ts'
 import { WindowsAssist } from './windows-assist.ts'
 import { PinPreference } from './pin-preference.ts'
 
+import { LocalSpeech } from './local-speech.ts'
+
+import { normalizeChatZoom, readingAction } from './reading-controls.ts'
+
 export class OverlayWindow {
+  private chatZoom: number
+  private speech = new LocalSpeech(join(app.getPath('userData'), 'speech'))
+  private audioUntil = 0
+
+  audioAllowed(): boolean {
+    return Date.now() < this.audioUntil && this.settingsOpen && this.window.isVisible() && this.window.isFocused() && this.window.getOpacity() >= 0.9 &&
+      !this.window.isMinimized() && this.window.webContents.getURL() === this.expectedUrl
+  }
+
+  private endAudio(): void {
+    this.audioUntil = 0
+    this.speech.cancel()
+    if (!this.window.webContents.isDestroyed()) this.window.webContents.send('notes:stop')
+  }
+
   readonly window: BrowserWindow
   readonly provider: ChatGPTView
   readonly shortcut: OverlayShortcut
@@ -46,6 +65,7 @@ export class OverlayWindow {
   private timer: ReturnType<typeof setTimeout> | undefined
 
   constructor(store: WindowStore, saved: SavedWindowState, error: string | null, workspaces: WorkspaceStore, fixtureOrigin?: string) {
+    this.chatZoom = saved.chatZoom ?? 100
     this.store = store
     this.workspaces = workspaces
     this.imports = new FileImports(app.getPath('userData'), workspaces, join(__dirname, 'import-worker.cjs'))
@@ -89,6 +109,10 @@ export class OverlayWindow {
       else app.quit() // Flush settings before closing if Windows cannot provide a tray icon.
     })
     this.window.on('closed', () => { if (!this.closingForQuit) app.quit() })
+    this.window.on('hide', () => this.endAudio())
+    this.window.on('minimize', () => this.endAudio())
+    this.window.on('blur', () => this.endAudio())
+    this.window.webContents.on('render-process-gone', () => this.endAudio())
     this.window.on('move', () => this.scheduleSave())
     this.window.on('resize', () => this.scheduleSave())
     this.window.on('maximize', () => this.scheduleSave())
@@ -111,6 +135,18 @@ export class OverlayWindow {
     this.windowsAssist = new WindowsAssist(app.isPackaged ? join(process.resourcesPath, 'windows-helper') : join(app.getAppPath(), 'windows-helper'),
       saved.windowsAssist, globalShortcut, (prompt, active) => this.askAutomatically(prompt, active), () => this.queuePublish(), fixtureOrigin ? 'Ctrl+Alt+Shift+F11' : undefined)
     this.cog = new SettingsCog(this.window, devUrl)
+    this.provider.view.webContents.on('did-finish-load', () => {
+      if (!this.closingForQuit) this.provider.view.webContents.setZoomFactor(this.chatZoom / 100)
+    })
+    for (const contents of [this.window.webContents, this.provider.view.webContents, this.cog.view.webContents]) {
+      contents.on('before-input-event', (event, input) => {
+        const action = readingAction(input, this.settingsOpen)
+        if (!action || !this.window.isFocused()) return
+        event.preventDefault()
+        if (action === 'settings' || action === 'chat') this.setSettingsOpen(action === 'settings')
+        else this.setChatZoom(action === 'reset' ? 100 : this.chatZoom + (action === 'larger' ? 10 : -10))
+      })
+    }
     this.provider.view.webContents.on('before-input-event', (event, input) => {
       if (this.settingsOpen && input.type === 'keyDown' && input.key === 'Escape') {
         event.preventDefault()
@@ -143,7 +179,7 @@ export class OverlayWindow {
       capturePrivacy: this.capturePrivacy.state(this.window),
       settingsOpen: this.settingsOpen, maximized: this.window.isMaximized(),
       alwaysOnTop: this.pin.requested, alwaysOnTopActive: pin.active, alwaysOnTopError: pin.error, visible: this.window.isVisible(),
-      opacity: this.window.getOpacity(),
+      chatZoom: this.chatZoom, opacity: this.window.getOpacity(),
       shortcut: this.shortcut.preferred, activeShortcut: this.shortcut.active, shortcutError: this.shortcut.error,
       closeToTray: this.tray !== null && !this.tray.isDestroyed(), storageError: this.storageError || this.loadWarning
     }
@@ -170,6 +206,11 @@ export class OverlayWindow {
 
   setSettingsOpen(value: unknown): void {
     this.settingsOpen = requireBoolean(value)
+    if (this.window.isFocused()) {
+      if (this.settingsOpen) this.window.webContents.focus()
+      else if (this.provider.getState().status !== 'failed') this.provider.view.webContents.focus()
+    }
+    if (!this.settingsOpen) this.endAudio()
     if (!this.settingsOpen) this.windowsAssist.cancelPreview()
     this.publish()
   }
@@ -210,8 +251,17 @@ export class OverlayWindow {
     return this.getState()
   }
 
+  setChatZoom(value: unknown): void {
+    const next = normalizeChatZoom(value)
+    this.provider.view.webContents.setZoomFactor(next / 100)
+    this.chatZoom = next
+    this.scheduleSave()
+    this.publish()
+  }
+
   setOpacity(value: unknown): DesktopWindowState {
     this.window.setOpacity(normalizeOpacity(value))
+    if (this.window.getOpacity() < 0.9) this.endAudio()
     this.scheduleSave()
     this.publish()
     return this.getState()
@@ -237,7 +287,7 @@ export class OverlayWindow {
       const snapshot: SavedWindowState = {
         version: 1, bounds: this.window.getNormalBounds(),
         alwaysOnTop: this.pin.requested, maximized: this.window.isMaximized(),
-        opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
+        chatZoom: this.chatZoom, opacity: this.window.getOpacity(), shortcut: this.shortcut.preferred,
         captureProtection: this.capturePrivacy.requested, highlightAssist: this.highlightEnabled,
         windowsAssist: this.windowsAssist.saved()
       }
@@ -251,6 +301,7 @@ export class OverlayWindow {
 
   prepareToQuit(): void {
     this.closingForQuit = true
+    this.endAudio()
     this.shortcut.dispose()
     void this.highlights.dispose()
     this.windowsAssist.stop()
@@ -324,6 +375,8 @@ export class OverlayWindow {
       { label: this.shortcut.active ? `Shortcut: ${this.shortcut.active}` : 'Shortcut unavailable — change it in the app', enabled: false },
       { id: 'always-on-top', label: 'Always on top', type: 'checkbox', checked: this.pin.requested,
         click: item => { void this.setAlwaysOnTop(item.checked) } },
+      { id: 'open-settings', label: 'Open settings', click: () => { this.show(); this.setSettingsOpen(true) } },
+      { id: 'reset-zoom', label: 'Reset chat zoom to 100%', click: () => this.setChatZoom(100) },
       { id: 'restore-opacity', label: 'Restore opacity to 100%', click: () => { this.setOpacity(1); this.show() } },
       { type: 'separator' },
       { id: 'quit', label: 'Quit Context Overlay', click: () => app.quit() }
@@ -356,6 +409,24 @@ export class OverlayWindow {
         event.senderFrame?.url || '', this.expectedUrl)) throw new Error('Untrusted IPC sender')
     }
     const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
+    ipcMain.handle('notes:copy', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (!this.settingsOpen || args.length !== 1 || typeof args[0] !== 'string' || args[0].length > 100_000) throw new Error('Invalid transcript.')
+      return clipboard.writeText(args[0])
+    })
+    ipcMain.handle('notes:available', (event, ...args: unknown[]) => { trusted(event); noArguments(args); return this.speech.available() })
+    ipcMain.handle('notes:arm', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1 || args[0] !== true || !this.settingsOpen || !this.window.isFocused() || this.window.getOpacity() < 0.9) throw new Error('Recording needs visible settings and consent.')
+      this.audioUntil = Date.now() + 15_000
+    })
+    ipcMain.handle('notes:cancel', (event, ...args: unknown[]) => { trusted(event); noArguments(args); this.audioUntil = 0; this.speech.cancel() })
+    ipcMain.handle('notes:transcribe', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1 || !this.settingsOpen || !this.window.isFocused()) throw new Error('Keep settings active.')
+      this.audioUntil = 0
+      return this.speech.transcribe(args[0])
+    })
     ipcMain.handle('visual:copy', (event, ...args: unknown[]) => {
       trusted(event)
       const [data] = args
@@ -420,6 +491,11 @@ export class OverlayWindow {
     ipcMain.handle('window:hide', (event, ...args: unknown[]) => {
       trusted(event); noArguments(args); this.hide()
     })
+    ipcMain.handle('window:chat-zoom', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (args.length !== 1) throw new Error('Expected one zoom percentage')
+      this.setChatZoom(args[0])
+    })
     ipcMain.handle('window:set-opacity', (event, ...args: unknown[]) => {
       trusted(event)
       if (args.length !== 1) throw new Error('Expected one opacity value')
@@ -450,6 +526,8 @@ export class OverlayWindow {
         return action(...args)
       })
     }
+    workspaceCommand('sessions:save', 2, (id, draft) => this.workspaces.saveSession(id, draft))
+    workspaceCommand('sessions:delete', 2, (id, key) => this.workspaces.deleteSession(id, key))
     workspaceCommand('workspaces:get', 0, () => this.workspaces.getState())
     workspaceCommand('workspaces:create', 1, name => this.workspaces.create(name))
     workspaceCommand('workspaces:select', 1, id => this.workspaces.select(id))

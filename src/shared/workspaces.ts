@@ -9,7 +9,10 @@ export interface AttachmentReference {
   warning?: string
 }
 
+import type { LocalSession } from './sessions.ts'
+
 export interface Workspace {
+  sessions?: LocalSession[]
   id: string
   name: string
   provider: 'chatgpt'

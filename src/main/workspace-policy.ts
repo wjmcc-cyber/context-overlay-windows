@@ -2,6 +2,23 @@ import { randomUUID } from 'node:crypto'
 import type { AttachmentReference, Workspace, WorkspaceDocument, WorkspaceEdit } from '../shared/workspaces.ts'
 import { IMPORT_LIMITS } from '../shared/imports.ts'
 
+import { validateSession } from '../shared/sessions.ts'
+import type { LocalSession } from '../shared/sessions.ts'
+
+function sessionList(input: unknown): LocalSession[] {
+  if (!Array.isArray(input) || input.length > 100) throw new Error('Keep up to 100 sessions per workspace.')
+  const ids = new Set<string>()
+  return input.map(value => {
+    const { id, createdAt, ...draft } = record(value)
+    const key = workspaceId(id)
+    if (ids.has(key) || !Number.isSafeInteger(createdAt) || (createdAt as number) < 0 || (createdAt as number) > 8640000000000000) throw new Error('Invalid session metadata.')
+    ids.add(key)
+    const parsed = validateSession(draft)
+    if (!parsed.title) throw new Error('Name the session first.')
+    return { ...parsed, id: key, createdAt: createdAt as number }
+  })
+}
+
 export const MAX_WORKSPACES = 50
 export const MAX_WORKSPACE_BYTES = 8 * 1024 * 1024
 const idPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -59,6 +76,7 @@ function workspace(value: unknown): Workspace {
   const attachments = item.attachments.map(attachment)
   if (new Set(attachments.map(file => file.id)).size !== attachments.length) throw new Error('Duplicate attachment references.')
   return { id: workspaceId(item.id), name: workspaceName(item.name), provider: 'chatgpt',
+    ...(item.sessions === undefined ? {} : { sessions: sessionList(item.sessions) }),
     instructions: text(item.instructions, 50_000), notes: text(item.notes, 100_000), attachments,
     autoLoadContext: boolean(item.autoLoadContext), autoSendContext: boolean(item.autoSendContext) }
 }

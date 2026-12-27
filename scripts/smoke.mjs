@@ -40,10 +40,11 @@ async function run(phase) {
     const child = spawn(electron, ['.', `--smoke-test=${phase}`, `--smoke-user-data=${directory}`, `--smoke-windows-fixture=${join(directory, 'windows-reader-fixture.exe')}`, ...(windowsSetupOnly ? ['--smoke-windows-setup-only'] : []), ...providerArguments], {
       stdio: 'inherit', env: { ...process.env, ELECTRON_RENDERER_URL: '' }
     })
+    const seconds = phase === 'highlights' ? 120 : 60
     const timer = setTimeout(() => {
       child.kill()
-      reject(new Error(`Electron ${phase} did not exit within 60 seconds`))
-    }, 60_000)
+      reject(new Error(`Electron ${phase} did not exit within ${seconds} seconds`))
+    }, seconds * 1000)
     child.once('error', error => { clearTimeout(timer); reject(error) })
     child.once('exit', code => {
       clearTimeout(timer)
@@ -54,7 +55,15 @@ async function run(phase) {
 }
 
 try {
-  if (live) {
+  if (process.argv.includes('--audio')) {
+    await new Promise((resolve, reject) => {
+      const child = spawn(join(process.env.SystemRoot || 'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'),
+        ['-NoProfile','-NonInteractive','-File','scripts/Build-SpeechFixture.ps1','-OutputPath',join(directory,'synthetic-speech.exe')],{stdio:'inherit',windowsHide:true})
+      child.on('error', reject)
+      child.once('exit', code => code === 0 ? resolve() : reject(new Error('Speech fixture compilation failed')))
+    })
+    await run('audio')
+  } else if (live) {
     await run('live')
   } else if (capture) {
     await run('capture')

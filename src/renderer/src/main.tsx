@@ -5,6 +5,8 @@ import type { WorkspaceState } from '../../shared/workspaces'
 import { WorkspacePanel } from './WorkspacePanel'
 import { WindowsReadingPanel } from './WindowsReadingPanel'
 import { VisualPanel } from './VisualPanel'
+import { AudioNotes } from './AudioNotes'
+import { SessionPanel } from './SessionPanel'
 import './styles.css'
 
 function App(): React.JSX.Element {
@@ -18,8 +20,21 @@ function App(): React.JSX.Element {
   const [shortcutInputError, setShortcutInputError] = useState<string | null>(null)
   const [provider, setProvider] = useState<ProviderState | null>(null)
   const [workspaces, setWorkspaces] = useState<WorkspaceState | null>(null)
+  const [excerpt, setExcerpt] = useState<{ id: string; text: string } | null>(null)
+  useEffect(() => { setExcerpt(null) }, [workspaces?.data.selectedId])
   const [workspaceOpen, setWorkspaceOpen] = useState(false)
   const selectedWorkspace = workspaces?.data.workspaces.find(item => item.id === workspaces.data.selectedId)
+  const closeSettings = useRef<HTMLButtonElement>(null)
+  const editWorkspace = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (windowState?.settingsOpen) {
+      closeSettings.current?.closest('aside')?.scrollTo({ top: 0 })
+      closeSettings.current?.focus({ preventScroll: true })
+    }
+  }, [windowState?.settingsOpen])
+  useLayoutEffect(() => {
+    if (workspaceOpen) document.querySelector<HTMLInputElement>('#workspace-name')?.focus()
+  }, [workspaceOpen, selectedWorkspace?.id])
   const viewport = useRef<HTMLDivElement>(null)
 
   function receiveWorkspaces(state: WorkspaceState): void {
@@ -113,21 +128,51 @@ function App(): React.JSX.Element {
     <div className={`shell ${windowState?.settingsOpen ? 'settings-open' : ''}`}>
       <aside className="settings-panel" aria-label="Settings" hidden={!windowState?.settingsOpen}>
         <div className="settings-header"><h1>Settings</h1><span>Drag here to move</span></div>
-        <div className="window-actions" role="toolbar" aria-label="Window actions">
-          <button type="button" onClick={() => providerAction(() => window.contextOverlay.setSettingsOpen(false))}>Close settings</button>
+        <div role="group" className="reading-strip" aria-label="Chat readability">
+          <button aria-keyshortcuts="F6 Escape" ref={closeSettings} type="button" onClick={() => providerAction(() => window.contextOverlay.setSettingsOpen(false))}>Close settings</button>
+          <button aria-keyshortcuts="Control+-" aria-label="Decrease chat zoom" disabled={!windowState || windowState.chatZoom <= 75} onClick={() => providerAction(() => window.contextOverlay.setChatZoom((windowState?.chatZoom || 100) - 10))}>−</button>
+          <button aria-keyshortcuts="Control+0" aria-label="Reset chat zoom" title="Reset chat zoom (Ctrl+0)" onClick={() => providerAction(() => window.contextOverlay.setChatZoom(100))}>{windowState?.chatZoom || 100}%</button>
+          <button aria-keyshortcuts="Control++" aria-label="Increase chat zoom" disabled={!windowState || windowState.chatZoom >= 200} onClick={() => providerAction(() => window.contextOverlay.setChatZoom((windowState?.chatZoom || 100) + 10))}>+</button>
+        </div>
+        <div className="reading-status" role="status">
+          <strong>{provider?.status === 'failed' ? 'Connection failed' : provider?.status === 'ready' ? provider.page === 'chatgpt' ? 'ChatGPT loaded' : 'Signing in' : 'Connecting…'}</strong>
+          <span>{workspaces?.error ? 'Save failed' : workspaces?.saving ? 'Saving…' : workspaces?.readOnly ? 'Read only' : workspaces ? 'Saved locally' : 'Loading workspace…'}</span>
+          <span>{windowState?.alwaysOnTopError ? 'Pin unavailable' : windowState?.alwaysOnTop ? 'Pinned' : 'Unpinned'}</span>
+        </div>
+        <p className="reading-help">F6 switches between chat and settings. Ctrl+, opens settings. Ctrl + plus or minus adjusts chat size. Ctrl+0 resets it.</p>
+        <nav className="settings-jump" aria-label="Jump to settings section">
+          {['Audio', 'Sessions', 'Workspace', 'Visual', 'Reading', 'Shortcuts', 'Connection'].map(name =>
+            <button key={name} onClick={() => {
+              const target = document.getElementById('jump-' + name)
+              if (!target) return
+              if (target instanceof HTMLDetailsElement) target.open = true
+              target.focus({ preventScroll: true })
+              target.scrollIntoView({ block: 'start' })
+            }}>{name}</button>)}
+        </nav>
+        <div id="jump-Audio" tabIndex={-1} aria-label="Audio notes" role="group">
+        <AudioNotes onExcerpt={text => {
+          if (selectedWorkspace) setExcerpt({ id: selectedWorkspace.id, text })
+        }} open={!!windowState?.settingsOpen && windowState.visible && windowState.opacity >= 0.9} />
+        </div>
+        {selectedWorkspace && <SessionPanel key={selectedWorkspace.id} workspace={selectedWorkspace}
+          receive={receiveWorkspaces} disabled={!!workspaces?.readOnly}
+          excerpt={excerpt?.id === selectedWorkspace.id ? excerpt.text : ''} consume={() => setExcerpt(null)} />}
+        <div className="window-actions" role="group" aria-label="Window actions">
+
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.minimizeWindow())}>Minimize</button>
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.toggleMaximizeWindow())}>{windowState?.maximized ? 'Restore size' : 'Maximize'}</button>
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.closeWindow())}>Close window</button>
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.quit())}>Quit app</button>
         </div>
-        <div className="toolbar" role="toolbar" aria-label="Window controls">
+        <div className="toolbar" id="jump-Workspace" tabIndex={-1} role="group" aria-label="Window controls and workspace">
           <label className="workspace-selector-label" htmlFor="workspace-select">Workspace</label>
           <select id="workspace-select" value={workspaces?.data.selectedId || ''} disabled={!workspaces || workspaces.readOnly}
             onChange={event => { void window.contextOverlay.selectWorkspace(event.currentTarget.value).then(receiveWorkspaces).catch(() => setError('Workspace selection failed.')) }}>
             {!workspaces && <option value="">Loading…</option>}
             {workspaces?.data.workspaces.map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
           </select>
-          <button type="button" aria-expanded={workspaceOpen} aria-controls="workspace-editor" disabled={!workspaces}
+          <button ref={editWorkspace} type="button" aria-expanded={workspaceOpen} aria-controls="workspace-editor" disabled={!workspaces}
             onClick={() => setWorkspaceOpen(open => !open)}>{workspaceOpen ? 'Close workspace editor' : 'Edit workspaces'}</button>
           <button type="button" disabled={!provider?.canGoBack} onClick={() => providerAction(() => window.contextOverlay.goBackInChatGPT())}>Back</button>
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.retryChatGPT())}>
@@ -150,8 +195,12 @@ function App(): React.JSX.Element {
           <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
           <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
         </div>
+        <div id="jump-Visual" tabIndex={-1} role="group" aria-label="Visual context">
         {windowState?.settingsOpen && windowState.visible && <VisualPanel apps={windowState.windowsAssist.apps} />}
+        </div>
+        <div id="jump-Reading" tabIndex={-1} role="group" aria-label="Windows app controls">
         <WindowsReadingPanel state={windowState?.windowsAssist} />
+        </div>
         <section className="capture-settings" aria-label="Automatic highlighted-text questions">
           <label htmlFor="highlight-assist">
             <input id="highlight-assist" type="checkbox" checked={windowState?.highlightAssist.enabled ?? false}
@@ -182,7 +231,7 @@ function App(): React.JSX.Element {
             <button type="button" disabled={captureBusy} onClick={() => { void changeCaptureProtection(windowState.capturePrivacy.requested) }}>Retry capture setting</button>
           </div>}
         </section>
-        <details className="shortcut-settings">
+        <details id="jump-Shortcuts" tabIndex={-1} className="shortcut-settings">
           <summary>Keyboard shortcut: {windowState?.activeShortcut || 'unavailable'}</summary>
           <form onSubmit={event => { event.preventDefault(); void saveShortcut(shortcutDraft) }}>
             <label htmlFor="shortcut">Show / hide shortcut</label>
@@ -203,7 +252,7 @@ function App(): React.JSX.Element {
         </div>}
         {(error || windowState?.storageError) && <p className="controls-error" role="alert">{error || windowState?.storageError}</p>}
         {provider?.signInWarning && <p className="controls-error" role="alert">{provider.signInWarning}</p>}
-        <div className="provider-status" role="status" aria-live="polite">
+        <div id="jump-Connection" tabIndex={-1} className="provider-status" role="status" aria-live="polite">
           <span className={`status-dot ${provider?.status === 'failed' ? 'failed' : ''}`} aria-hidden="true" />
           <span>{provider?.message || 'Preparing ChatGPT…'}{provider?.popupCount ? ' A sign-in window is open.' : ''}</span>
         </div>
@@ -213,6 +262,7 @@ function App(): React.JSX.Element {
           <button type="button" onClick={() => providerAction(() => window.contextOverlay.dismissPendingLink())}>Dismiss</button>
         </div>}
           {workspaceOpen && workspaces && selectedWorkspace && <div id="workspace-editor" className="workspace-editor-slot">
+            <button type="button" onClick={() => { setWorkspaceOpen(false); editWorkspace.current?.focus() }}>Back to workspace selector</button>
             <WorkspacePanel key={selectedWorkspace.id} workspace={selectedWorkspace} state={workspaces} receive={receiveWorkspaces} />
           </div>}
       </aside>

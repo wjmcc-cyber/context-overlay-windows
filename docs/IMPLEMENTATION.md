@@ -44,3 +44,17 @@ Implemented the required default-off capture exclusion setting through Electron�
 ## Automatic browser-highlight questions
 
 Added a separate default-off Chrome highlight mode, independent of saved workspace auto-context preferences. A Manifest V3 helper requests site-specific access, detects completed text selections and uses a pinned-origin native messaging host plus an authenticated local named pipe. The app validates/bounds/deduplicates requests, preserves drafts and uses a guarded ChatGPT composer adapter. It raises the existing overlay without activation; no per-question overlay click is required. This is not full chunk 9: automatic workspace context and New chat remain pending. Chrome installation, website permission grants and live website verification are separate acceptance steps; see browser-highlights.md.
+
+## Phase 4 — workspace sessions
+
+The settings panel uses the existing selected workspace, validated preload bridge and serialized workspace store. Old version 1 documents can omit sessions. Explicit save assigns an ID and timestamp in the main process. Individual deletion checks both the active workspace and session ID. Standard workspace edits cannot replace history. The existing 8 MiB workspace collection limit applies with a maximum of 100 entries per workspace.
+
+Each entry contains a title (100 characters), notes (8,000), reviewed excerpt (12,000), permission confirmation and a textual screenshot reference (255). No audio, image bytes, provider messages, generated answer or prepared prompt is archived. Search uses title, UTC date and image reference. Review reconstructs a draft without carrying over consent. Session history is excluded from ordinary workspace context assembly.
+
+Four explicit tasks generate a bounded local prompt with a 1,500-character question limit and 16,000-character combined limit. Oversized requests fail without truncation. Editing invalidates the preview. Copy uses the trusted local clipboard action. Pasting, attaching and submitting remain deliberate user actions. The feature does not read provider conversations.
+
+## Phase 6 — keyboard navigation and readability
+
+The existing settings cog, local settings renderer and embedded ChatGPT view share focus-scoped reading shortcuts. The main process handles F6, Ctrl+comma and zoom keys on these views only, ignoring composition and unrelated modifiers. New actions use no additional global registrations. The chat view alone receives the bounded zoom factor (75–200%). The version 1 window store migrates missing or unusable zoom to 100%. Settings exposes a section navigator, visible focus, forced colors, reduced motion, status text and a focus return button. Tray commands open settings and reset zoom. ChatGPT content stays in its existing native view.
+
+Click-through was evaluated and deferred. The existing configurable global toggle can be unavailable at startup and cannot independently guarantee recovery from ignored pointer events. The native overlay stays interactive. Tray and Quit are always available through their existing controls where Windows exposes them.

@@ -13,7 +13,8 @@ function render(state: { open: boolean; attention: boolean }): void {
   open = state.open
   button.setAttribute('aria-expanded', String(open))
   button.setAttribute('aria-label', `${open ? 'Close' : 'Open'} settings${state.attention ? ' — attention needed' : ''}`)
-  button.title = open ? 'Close settings' : 'Settings'
+  button.title = (open ? 'Close settings' : 'Open settings') + ' (F6)' + (state.attention ? ' — attention needed' : '')
+  button.setAttribute('aria-keyshortcuts', 'F6 Control+,')
   attention.hidden = !state.attention
 }
 bridge.onChanged(render)

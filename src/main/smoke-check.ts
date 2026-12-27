@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, clipboard, ClipboardItem, dialog, globalShortcut, screen } from 'electron'
 import type { OverlayWindow } from './overlay.ts'
@@ -166,7 +166,9 @@ async function checkWorkspaces(overlay: OverlayWindow): Promise<void> {
   await until(async () => await execute("document.querySelector('#workspace-name')?.value") === 'Synthetic project', 'new workspace editor')
   await input('#workspace-instructions', 'Synthetic reusable instructions', 'HTMLTextAreaElement')
   await input('#workspace-notes', 'Synthetic reference notes', 'HTMLTextAreaElement')
-  await execute("document.querySelector('#workspace-auto-load').click(); document.querySelector('#workspace-auto-send').click()")
+  await execute("document.querySelector('#workspace-auto-load').click()")
+  await until(async () => await execute("document.querySelector('#workspace-auto-send')?.disabled") === false, 'automatic load enables submission choice')
+  await execute("document.querySelector('#workspace-auto-send').click()")
   await until(() => overlay.workspaces.getState().data.workspaces.find(item => item.id === selected)?.autoSendContext === true, 'saved context preferences')
   await input('#workspace-name', 'Renamed synthetic project')
   await execute("document.querySelector('#workspace-name').closest('form').requestSubmit()")
@@ -435,6 +437,96 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await checkHighlights(overlay)
     return false
   }
+  if (phase === 'audio') {
+    const local = overlay.window.webContents
+    const run = (code: string): Promise<unknown> => local.executeJavaScript(code)
+    assert.equal(overlay.audioAllowed(), false)
+    assert.equal(await run('window.contextOverlay.armAudio(true).then(()=>true,()=>false)'), false)
+    overlay.setSettingsOpen(true)
+    await until(async () => await run("document.querySelector('.notes-panel')?.dataset.mode") === 'idle', 'audio defaults off')
+    assert.equal(await run('window.contextOverlay.armAudio(false).then(()=>true,()=>false)'), false)
+    overlay.window.show(); overlay.window.focus()
+    await until(() => overlay.window.isFocused(), 'audio fixture focus')
+    const original = local.executeJavaScript.bind(local)
+    await original(`(() => {
+      window.__fakeAudio = new AudioContext()
+      window.__tracks = []
+      navigator.mediaDevices.getUserMedia = async options => {
+        if (options.video !== false) throw new Error('Unexpected video')
+        const stream = window.__fakeAudio.createMediaStreamDestination().stream
+        window.__tracks.push(stream.getAudioTracks()[0])
+        return stream
+      }
+    })()`)
+    const speechPath = join(app.getPath('userData'), 'speech')
+    await mkdir(speechPath, { recursive: true })
+    await writeFile(join(speechPath, 'whisper-cli.exe'), 'invalid synthetic fixture')
+    await writeFile(join(speechPath, 'ggml-base.en.bin'), 'synthetic model')
+    await run(`document.querySelector('.notes-panel input').click()`)
+    const clickAudio = (name: string) => run(`Array.from(document.querySelectorAll('.notes-panel button')).find(button=>button.textContent===${JSON.stringify(name)}).click()`)
+    const mode = () => run("document.querySelector('.notes-panel').dataset.mode")
+    await clickAudio('Start')
+    await until(async () => await mode() === 'recording', 'synthetic stream enters recording')
+    await until(async () => await run("document.querySelector('.notes-controls strong').textContent.includes('1s')") === true, 'worklet delivered samples')
+    await clickAudio('Pause')
+    await until(async () => await mode() === 'paused', 'paused')
+    assert.equal(await run("window.__tracks[0].readyState"), 'ended')
+    await clickAudio('Resume')
+    await until(async () => await mode() === 'recording', 'resumed')
+    await clickAudio('Stop')
+    await until(async () => await mode() === 'idle', 'missing synthetic model fails safely')
+    assert.equal(await run("window.__tracks.every(track=>track.readyState==='ended')"), true)
+    await copyFile(join(app.getPath('userData'), 'synthetic-speech.exe'),join(speechPath, 'whisper-cli.exe'))
+    await run("document.querySelector('.notes-panel input').click()")
+    await clickAudio('Start')
+    await until(async () => await mode() === 'recording', 'second recording')
+    await new Promise(resolve => setTimeout(resolve, 600))
+    await clickAudio('Stop')
+    await until(async () => await run("document.querySelector('#local-transcript')?.value") === 'Synthetic local transcript', 'reviewable local result')
+    const sessionClick = (name: string) => run(`Array.from(document.querySelectorAll('.session-notes button')).find(button=>button.textContent===${JSON.stringify(name)}).click()`)
+    const sessionCount = () => overlay.workspaces.getState().data.workspaces[0].sessions?.length || 0
+    const providerId = overlay.provider.view.webContents.id
+    await run("document.querySelector('#local-transcript').setSelectionRange(0,9)")
+    await clickAudio('Add selected excerpt to session')
+    await until(async () => await run("document.querySelector('.session-notes')?.open") === true, 'session draft opened')
+    await sessionClick('Append excerpt')
+    await until(async () => await run("document.querySelectorAll('.session-notes textarea')[1]?.value") === 'Synthetic', 'only reviewed selection is staged')
+    assert.equal(sessionCount(), 0)
+    await sessionClick('Review prompt')
+    await until(async () => await run("document.querySelector('.session-notes [role=status]').textContent.includes('permission')") === true, 'excerpt needs consent')
+    await run(`(() => {
+      const title=document.querySelector('.session-notes input[type=text]')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(title,'Synthetic meeting')
+      title.dispatchEvent(new Event('input',{bubbles:true}))
+      document.querySelector('.session-notes input[type=checkbox]').click()
+    })()`)
+    await sessionClick('Review prompt')
+    await until(async () => await run("document.querySelector('.session-notes textarea[readonly]')?.value.includes('Synthetic')") === true, 'local review prompt')
+    assert.equal(sessionCount(), 0, 'preview does not persist the session')
+    await sessionClick('Save local entry')
+    await until(async () => sessionCount() === 1 && await run("document.querySelector('.session-notes [role=status]').textContent.includes('Saved to local history')") === true, 'explicit save')
+    await sessionClick('Clear draft')
+    await sessionClick('Review')
+    await until(async () => await run("document.querySelectorAll('.session-notes textarea')[1]?.value") === 'Synthetic', 'saved excerpt restored')
+    assert.equal(await run("document.querySelector('.session-notes input[type=checkbox]').checked"), false, 'review requires fresh consent')
+    await sessionClick('Delete')
+    await sessionClick('Confirm deletion')
+    await until(() => sessionCount() === 0, 'individual session deleted')
+    assert.equal(overlay.provider.view.webContents.id, providerId)
+    assert.equal(await overlay.provider.view.webContents.executeJavaScript('document.querySelectorAll("[data-message-author-role]").length'), 0)
+    console.log('Session checks passed: excerpt selection, consent, review, opt-in save, reopen and deletion.')
+    await clickAudio('Clear transcript')
+    await run("document.querySelector('.notes-panel input').click()")
+    await clickAudio('Start')
+    await until(async () => await mode() === 'recording', 'recording before revocation')
+    overlay.setSettingsOpen(false)
+    await until(async () => await run("window.__tracks.every(track=>track.readyState==='ended')") === true, 'settings closure releases tracks')
+    await run('window.__fakeAudio.close()')
+    overlay.setSettingsOpen(false)
+    assert.equal(overlay.audioAllowed(), false)
+    console.log('Local audio checks passed: consent, closed settings, synthetic worklet and shutdown.')
+    return false
+  }
   if (phase === 'windows-reading') {
     const { checkWindowsReading } = await import('./windows-assist-smoke.ts')
     await checkWindowsReading(overlay)
@@ -484,6 +576,15 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
   await until(() => overlay.getState().settingsOpen, 'cog opens settings')
   await checkProviderGeometry(overlay)
   if (phase === 'imports') {
+    await until(async () => await execute("document.activeElement?.textContent === 'Close settings'") === true, 'keyboard entry focus')
+    await execute("document.querySelector('[aria-label=\"Increase chat zoom\"]').click()")
+    await until(() => Math.abs(overlay.provider.view.webContents.getZoomFactor() - 1.1) < 0.005, 'native chat-only zoom')
+    assert.equal(window.webContents.getZoomFactor(), 1, 'settings retain normal scale')
+    assert.equal(await execute('window.contextOverlay.setChatZoom("large").then(()=>false,()=>true)'), true)
+    await execute("window.contextOverlay.setChatZoom(100)")
+    await execute("Array.from(document.querySelectorAll('.settings-jump button')).find(item=>item.textContent==='Shortcuts').click()")
+    assert.equal(await execute("document.activeElement.id"), 'jump-Shortcuts')
+    assert.equal(await execute("document.querySelector('#jump-Shortcuts').open"), true)
     const beforeCompact = window.getBounds()
     window.setSize(480, 400)
     await checkProviderGeometry(overlay)
@@ -591,6 +692,8 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     await overlay.persist()
     assert.equal(overlay.getState().storageError, null)
     await overlay.setHighlightAssist(true)
+    await execute("window.contextOverlay.setChatZoom(130)")
+    await overlay.persist()
     await writeFile(expectedPath, JSON.stringify(window.getNormalBounds()), 'utf8')
     console.log('Desktop write check passed: native pin, validated IPC, tray hide/show, close-to-tray, minimize/restore, maximize and saved bounds.')
   } else if (phase === 'restore') {
@@ -603,6 +706,8 @@ export async function runSmokeCheck(overlay: OverlayWindow, phase: string): Prom
     assert.ok(Math.abs(window.getOpacity() - 0.5) < 0.005, 'Opacity survives a new process')
     await until(async () => await execute("document.querySelector('output').textContent") === '50%', 'restarted opacity display')
     assert.equal(overlay.getState().storageError, null)
+    assert.equal(overlay.getState().chatZoom, 130)
+    await until(() => Math.abs(overlay.provider.view.webContents.getZoomFactor() - 1.3) < 0.005, 'chat zoom restored on restart')
     assert.equal(overlay.getState().shortcut, 'Ctrl+Alt+Shift+F12')
     assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), true)
     app.once('will-quit', () => assert.equal(globalShortcut.isRegistered('Ctrl+Alt+Shift+F12'), false, 'Quit unregisters the shortcut'))

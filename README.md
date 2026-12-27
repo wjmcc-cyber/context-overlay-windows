@@ -201,3 +201,21 @@ Exact package versions are pinned in `package.json` and `package-lock.json`. Ele
 `pdfjs-dist` 6.5.438 adds Mozilla-maintained local PDF text extraction; its optional `@napi-rs/canvas` dependency supplies the Node compatibility primitives used by the legacy build. Parsing runs in a dedicated Node worker; the package requires Node >=22.13 or >=24, compatible with the chosen runtime. PDF.js's own bundled font/CMap resources are loaded locally. Packaging of these worker/assets/native optional dependencies must still be checked in chunk 10. Drop handling follows Electron's [webUtils guidance](https://www.electronjs.org/docs/latest/api/web-utils); the preload accepts actual disk-backed Files without returning their source paths to web content. See [PDF.js](https://mozilla.github.io/pdf.js/) for the parser.
 
 Compatibility was checked against npm package metadata and official [Electron security guidance](https://www.electronjs.org/docs/latest/tutorial/security), [electron-vite setup](https://electron-vite.org/guide/), [Vite prerequisites](https://vite.dev/guide/), and [electron-builder documentation](https://www.electron.build/). npm metadata is authoritative for the selected electron-vite 6 / Vite 8 versions where the guide still describes an older release.
+
+## Local audio notes
+
+Open **Settings → Audio notes** for consent-based recording and editable local transcripts. See [Windows audio setup](docs/audio-notes.md) for the required whisper.cpp files, input selection, privacy behavior and synthetic test.
+
+## Session notes and local history
+
+In **Settings → Session notes**, check the workspace name, then add notes or a screenshot reference. In **Audio notes**, select a reviewed portion of the transcript and choose **Add selected excerpt to session → Append excerpt**. Confirm permission for transcripts and consented meetings.
+
+Choose **Meeting summary**, **Follow-up notes**, **Study guide** or **Ask a question**. Use **Review prompt** to inspect the exact text, then **Copy reviewed prompt** to put it on the Windows clipboard. Paste it into the conversation you choose and send manually. Image references are labels only. Attach the reviewed screenshot separately when needed.
+
+**Save local entry** is optional. Entries are plain text in the existing workspace file and stay until you delete the entry or workspace. Search by title, UTC date or screenshot reference. Review opens a draft and requires fresh consent for transcript use. Clear draft leaves saved entries intact. Unsaved drafts are lost on workspace switch or quit. Local history is separate from ChatGPT history and excluded from automatic workspace loading.
+
+## Keyboard and reading controls
+
+While Context Overlay has focus, **F6** switches between settings and the chat, **Ctrl+,** opens settings, and **Escape** closes settings. Use **Tab** or **Shift+Tab** to reach section links, then **Enter** to jump. Opening a workspace editor focuses its name field. **Back to workspace selector** returns to the editor toggle.
+
+Use **Ctrl+plus**, **Ctrl+minus** and **Ctrl+0** for ChatGPT zoom, or use the minus, percentage and plus buttons near the cog. The percentage button resets to 100%. Chat zoom is saved independently of window opacity and does not resize settings. The tray offers **Open settings** and **Reset chat zoom to 100%**. The three status labels report page loading, local workspace saves and window pinning.

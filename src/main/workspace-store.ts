@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import type { AttachmentReference, WorkspaceDocument, WorkspaceState } from '../shared/workspaces.ts'
 import { MAX_WORKSPACE_BYTES, MAX_WORKSPACES, newWorkspace, parseWorkspaceDocument, parseWorkspaceEdit, workspaceId } from './workspace-policy.ts'
 
+import { validateSession } from '../shared/sessions.ts'
+
 export class WorkspaceStore {
   readonly path: string
   onChanged: ((state: WorkspaceState) => void) | undefined
@@ -58,6 +60,24 @@ export class WorkspaceStore {
     const item = this.find(id)
     const edit = parseWorkspaceEdit(value)
     return this.change({ ...this.data, workspaces: this.data.workspaces.map(entry => entry.id === item.id ? { ...entry, ...edit } : entry) })
+  }
+
+  saveSession(id: unknown, value: unknown): WorkspaceState {
+    const workspace = this.find(id)
+    if (this.data.selectedId !== workspace.id) throw new Error('Workspace changed.')
+    const draft = validateSession(value)
+    if (!draft.title) throw new Error('Name your session.')
+    const session = { ...draft, id: randomUUID(), createdAt: Date.now() }
+    return this.change({ ...this.data, workspaces: this.data.workspaces.map(item => item === workspace
+      ? { ...item, sessions: [session, ...(item.sessions || [])] } : item) })
+  }
+
+  deleteSession(id: unknown, key: unknown): WorkspaceState {
+    const workspace = this.find(id)
+    workspaceId(key)
+    if (this.data.selectedId !== workspace.id || !workspace.sessions?.some(item => item.id === key)) throw new Error('Session unavailable.')
+    return this.change({ ...this.data, workspaces: this.data.workspaces.map(item => item === workspace
+      ? { ...item, sessions: item.sessions?.filter(session => session.id !== key) } : item) })
   }
 
   addAttachment(id: string, attachment: AttachmentReference): WorkspaceState {
