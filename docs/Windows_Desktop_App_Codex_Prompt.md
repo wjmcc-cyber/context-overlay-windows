@@ -1,3 +1,76 @@
+# Context Overlay — incremental improvement brief
+
+## Current instructions for the next development session
+
+Continue developing my **existing AIfloat / Context Overlay** application. Do not rebuild it from scratch, replace its source with Cheating Daddy, scaffold another Electron app, or create another repository. The goal is to improve the application I already have through small, compatible changes to its existing code.
+
+The active project is the existing `context-overlay-windows` Git checkout at the workspace root. Verify the actual Git root, branch and working tree before editing; a similarly named nested directory is not an invitation to switch projects. Preserve all user changes and untracked files. Read `docs/IMPLEMENTATION.md`, `docs/VALIDATION.md`, `docs/windows-reading.md`, `docs/browser-highlights.md` and the current source before deciding what remains to be built. The current code and verified implementation records are authoritative for existing functionality. This continuation brief supersedes the initial historical build prompt below wherever they disagree, particularly its original provider list, shortcut defaults, UI and repository-creation instructions.
+
+### 1. Preserve the existing application
+
+- Keep the existing Electron, TypeScript, React and Vite architecture, package lock, Windows installer configuration and repository history. Extend existing modules rather than replacing working ones or introducing a second framework.
+- Preserve the native frameless resizable overlay, white cog settings, tray, persistent window position, native opacity, Always on top, configurable Ctrl+L shortcut and restart behavior.
+- Preserve the embedded real ChatGPT `WebContentsView`, its existing persistent account session, provider navigation, conversation state and secure isolation. No new API key or paid service is required for the normal workflow. Do not read or export account credentials, session tokens or cookies.
+- Preserve named workspaces, reusable instructions and notes, imports, manual context preview/copy, and saved application preferences. Migrate data additively when necessary; never reset an existing user's data to enable a new feature.
+- Preserve the existing Chrome highlight helper, allowed Windows applications, selected-text assistance and active-window local OCR, including their independent permissions, user controls and guarded submission behavior.
+- Keep the capture-privacy setting as an optional, default-off, best-effort ordinary screen-sharing privacy feature. Do not add stealth, process disguise, capture circumvention, anti-detection or restricted-environment bypass features.
+
+### 2. Reference project: Cheating Daddy v0.9.0
+
+The separately supplied `cheating-daddy-master.zip` is an architectural reference, not the base application. Its implementation illustrates native desktop window management, audio processing, transcription, model routing, response rendering and history. Use it to understand possible designs, independently implement only needed functionality in Context Overlay's existing stack, and keep Context Overlay's original interface and identity.
+
+The reference uses GPL-3.0. Do not copy source, prompts, assets, branding, bundled executables or distinctive UI into this project. Do not install or run the reference project. Review the license and obtain explicit approval before any reuse that would introduce licensing or redistribution obligations. Do not reproduce its disabled context isolation, unrestricted renderer Node access, plaintext credential storage or claims of universal capture exclusion. Its README is not evidence that a feature works in our application.
+
+### 3. Proposed improvements, in incremental priority order
+
+**A. Complete the existing context workflow first.** Finish the outstanding New chat and workspace context automation from implementation chunk 9, using the current version of the ChatGPT adapter. Keep auto-load and auto-submit distinct, default submission off, preserve user drafts and attachments, use one shared submission gate for all input sources, prevent duplicate sends and offer a manual preview/copy fallback. Validate on a synthetic provider fixture before any live-account check. Do not bypass website controls or account limits.
+
+**B. Add a deliberate screen-context workflow.** Build on the existing Windows app allowlist and OCR helper, not a second full-screen monitoring system. Let the user explicitly choose an allowed active window or a bounded region for analysis; show a local preview, permit cancellation and redact/crop sensitive information before sharing. Keep the existing OCR path available for text-only tasks. Add a manual screenshot-to-ChatGPT attachment workflow only if the provider's ordinary supported attachment flow can be reliably verified; otherwise offer manual attachment instructions. Clearly distinguish OCR text from actual image transfer. Never continuously capture the desktop, read protected/secure windows, capture other windows as fallback or upload images silently. Captures are transient by default and must be released on cancel, completion and quit.
+
+**C. Add an optional audio/transcription mode for consented meetings, personal notes and practice.** Add explicit Start, Pause and Stop controls and a clearly visible active recording indicator. Default off; obtain appropriate consent before capturing audio involving other people. Let the user choose microphone or system audio separately; introduce simultaneous streams only after both sources work reliably. Assess Windows-supported audio capture and permissions; isolate non-blocking audio processing, use bounded buffers and handle device changes or failure gracefully. Prefer local speech-to-text (evaluate Whisper.cpp or a maintained equivalent), with a reviewable transcript and optional editable context. No audio, transcript or session content is sent to ChatGPT until the user deliberately chooses to share it. No automatic live interview or assessment answers, covert recording or background audio capture. Stop capture and release devices/workers on session end, revocation and quit. Keep raw audio ephemeral unless the user explicitly elects to save it.
+
+**D. Improve contextual assistance and history.** Extend existing workspaces with optional user-reviewed transcript excerpts, session notes and screenshot references rather than building a duplicate workspace system. Offer explicit actions for summarizing a consented meeting, generating follow-up notes, studying, or answering questions about user-approved context. If a separate local session history is useful, make saving opt-in, provide searchable metadata and individual deletion, and distinguish local notes from ChatGPT conversation history. Do not scrape provider conversations or silently duplicate sensitive information; use only content supplied through authorized, supported workflows. Apply bounded context assembly and clear retention settings.
+
+**E. Evaluate local AI as an optional, separate enhancement.** Keep ChatGPT as the default and only existing online provider. A local transcription engine does not change this decision. After A–D, assess an optional offline text-processing mode using an explicitly selected local model/runtime (for example the user's existing local model setup or a maintained llama.cpp-compatible runtime). Present a compatibility, resource, privacy and licensing assessment before implementing model downloads or adding any new AI backend. Obtain my approval for a change to the current ChatGPT-only provider decision. If approved, keep local mode clearly separate; do not require Gemini, Groq, Cheating Daddy Cloud, API keys, subscriptions or a hosted service. Verify model provenance and integrity, bind any local service to loopback, constrain resources and shut down only app-owned processes. Do not claim a model supports images or speech unless verified.
+
+**F. Refine the overlay without replacing it.** Improve keyboard navigation, response readability, status indicators and accessibility within the current cog/settings architecture. Evaluate optional click-through for normal desktop use only if it includes a reliable, configurable recovery action and never blocks tray/quit access. Keep the existing interactive mode as default, preserve native window focus and do not interfere with unrelated applications. Keep the UI visually distinct from the reference application.
+
+### 4. Work within the existing codebase
+
+Use the existing architecture as the starting point, not a rigid new folder structure. Inspect each actual module before extending it:
+
+| Existing area | Intended extension |
+|---|---|
+| `src/main/overlay.ts`, `window-state.ts`, `shortcut.ts`, `settings-cog.ts` | Native controls, recovery, session lifecycle, compact overlay improvements |
+| `src/main/chatgpt-view.ts`, `highlight-provider.ts`, `highlight-assistant.ts` | Supported ChatGPT actions, shared guarded submission, manual fallbacks |
+| `src/main/windows-assist.ts`, `windows-helper/`, `src/shared/windows-assist.ts` | Existing allowed-window and OCR path; deliberate visual context where supported |
+| `src/main/workspace-store.ts`, `context-builder.ts`, `context-service.ts`, `file-imports.ts` | Compatible context sources, bounded previews, additive workspace changes |
+| `src/preload/`, `src/shared/`, `src/renderer/src/` | Narrow typed IPC, feature settings, recording/preview/status UI |
+| New focused modules only where justified | Audio-device capture, local transcription, validated session lifecycle; isolated optional local model runtime if approved |
+| `tests/`, `scripts/`, `docs/` | Regression tests, synthetic fixtures, acceptance checks and accurate user documentation |
+
+Use context isolation, sandboxing, disabled renderer Node integration, validated IPC senders/payloads and least-privilege helpers. Keep audio and image processing off the UI thread; use cancelable tasks, bounded input and timeouts. Store settings atomically in the existing user-data directory; keep private content, credentials, logs, recordings and model files outside Git. Do not add telemetry, a cloud backend or an account system.
+
+### 5. Development and acceptance workflow
+
+1. Inspect the current Git status, existing source and test coverage. Record the baseline and identify the smallest change that advances the current phase. Never run destructive Git commands or overwrite unrelated work.
+2. Keep work on the existing feature branch or a non-destructive, explicitly agreed branch. Do not initialize Git again, create another repository, change remotes, push or merge automatically unless separately requested.
+3. Before each phase, list the existing files to modify, the genuinely necessary new files, the data/permission implications and regression risks. Use new dependencies only when justified; verify official documentation at implementation time. Preserve existing pinned dependencies unless a deliberate compatible upgrade is needed.
+4. Implement and test one feature at a time. Keep the app runnable after each phase. Protect existing persisted data with migration tests and preserve the default behavior when a new feature is off.
+5. Run the existing checks (`npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, and the relevant existing smoke/feature scripts). Add focused tests for new permissions, capture cancellation, input validation, transcript/model failures, duplicate-send prevention, clean shutdown and migration. Use synthetic audio, screenshots and conversations in tests. Do not submit test data to a live ChatGPT account without permission.
+6. Verify native functionality on Windows, including existing overlay behavior, ChatGPT session restoration, saved workspaces, Chrome/Windows reading, settings, privacy toggle and complete quit. Verify new capture indicators, source selection, stop/revoke behavior and absence of unwanted persistence. Only claim functionality that was actually verified; explicitly identify remaining manual checks.
+7. Update `docs/IMPLEMENTATION.md` and `docs/VALIDATION.md` after each completed phase, and update the README/help for new user-facing functionality. Report what changed, tests and results, any decisions requiring my approval, and what remains. Build an installer from the existing packaging configuration only after relevant checks pass.
+
+### Definition of success
+
+The result is recognizably the current Context Overlay application, with the same existing login, workspaces, permissions, visual identity and settings, plus independently implemented, opt-in improvements. Existing users can update without losing their data or relearning the app. No existing capability is silently removed, no third-party project is substituted for ours, and unfinished or unverified features are accurately labeled.
+
+---
+
+# Historical original specification (reference only)
+
+The following original build prompt is retained for project history and requirements not superseded above. Do not execute its fresh-project setup, multi-provider additions, new-repository publication steps or old UI/shortcut defaults. Use the continuation brief and current implementation checkpoints instead.
+
 # Aim & Audience
 
 Act as my senior pair-programmer and product-minded Windows desktop developer. Build a complete, runnable personal AI overlay application and publish its source code to a new PUBLIC GitHub repository under my authenticated personal account.
