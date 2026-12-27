@@ -49,14 +49,14 @@ export function WorkspacePanel({ workspace, state, receive }: Props): React.JSX.
       <label htmlFor="workspace-notes">Reference notes</label>
       <textarea id="workspace-notes" rows={5} maxLength={100_000} value={notes}
         onChange={event => { setNotes(event.currentTarget.value); edit({ notes: event.currentTarget.value }) }} />
-      <p className="workspace-hint">Saved locally. Workspace context is not sent automatically; use Preview context for manual transfer.</p>
-      <ContextPanel workspaceId={workspace.id} revision={state.revision} />
-      <h3>Future context preferences</h3>
+      <p className="workspace-hint">New chat uses this workspace’s saved preferences. Clear existing drafts and attachments first.</p>
+      <ContextPanel workspaceId={workspace.id} revision={state.revision} disabled={state.saving || !!state.error} send={workspace.autoLoadContext && workspace.autoSendContext} />
+      <h3>New chat preferences</h3>
       <label className="workspace-check"><input id="workspace-auto-load" type="checkbox" checked={workspace.autoLoadContext}
         onChange={event => edit({ autoLoadContext: event.currentTarget.checked })} />Prepare context automatically in a new chat</label>
-      <label className="workspace-check"><input id="workspace-auto-send" type="checkbox" checked={workspace.autoSendContext}
+      <label className="workspace-check"><input id="workspace-auto-send" disabled={!workspace.autoLoadContext} type="checkbox" checked={workspace.autoSendContext}
         onChange={event => edit({ autoSendContext: event.currentTarget.checked })} />Submit prepared context automatically</label>
-      <p className="workspace-hint">These preferences are saved for chunk 9. They do not trigger preparation or submission in this build. Automatic submission defaults to off.</p>
+      <p className="workspace-hint">Auto-load fills the draft for review. Auto-submit also sends it once when you choose New chat. Images require manual attachment.</p>
       <WorkspaceFiles workspace={workspace} receive={receive} />
       <form className="workspace-create" onSubmit={event => { event.preventDefault(); void action(() => window.contextOverlay.createWorkspace(newName)) }}>
         <label htmlFor="new-workspace-name">New workspace name</label>

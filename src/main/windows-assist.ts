@@ -59,12 +59,27 @@ export class WindowsAssist {
       { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
   }
 
-  private async once(mode: 'apps' | 'ocr'): Promise<Record<string, unknown>> {
+  private previewChild: ChildProcessWithoutNullStreams | undefined
+
+  async previewWindow(path: unknown): Promise<string> {
+    if (typeof path !== 'string' || !this.preferences.apps.some(app => app.path.toLowerCase() === path.toLowerCase()) || this.previewChild) throw new Error('Choose an allowed app.')
+    const generation = this.generation
+    const result = await this.once('preview', path)
+    if (generation !== this.generation || result.type !== 'preview' || typeof result.path !== 'string' ||
+      result.path.toLowerCase() !== path.toLowerCase() || typeof result.png !== 'string' || !result.png.startsWith('iVBORw0KGgo') ||
+      /[^A-Za-z0-9+/=]/.test(result.png)) throw new Error('Window unavailable.')
+    return 'data:image/png;base64,' + result.png
+  }
+
+  cancelPreview(): void { this.previewChild?.kill(); this.previewChild = undefined }
+
+  private async once(mode: 'apps' | 'ocr' | 'preview', path?: string): Promise<Record<string, unknown>> {
     const child = this.launch(mode)
+    if (mode === 'preview') this.previewChild = child
     if (mode === 'ocr') this.ocrChild = child
     child.stderr.resume() // Do not expose provider errors or text through logs.
     child.stdin.on('error', () => {})
-    child.stdin.end(mode === 'ocr' ? JSON.stringify({ paths: this.preferences.apps.map(app => app.path), expected: this.foreground }) + '\n' : '')
+    child.stdin.end(mode === 'preview' ? JSON.stringify({ paths: [path] }) + '\n' : mode === 'ocr' ? JSON.stringify({ paths: this.preferences.apps.map(app => app.path), expected: this.foreground }) + '\n' : '')
     try {
       return await new Promise((resolve, reject) => {
         let output = '', finished = false
@@ -76,11 +91,14 @@ export class WindowsAssist {
           try { resolve(JSON.parse(output.trim())) } catch { reject(new Error('Windows reader returned an invalid response.')) }
         }
         child.stdout.setEncoding('utf8')
-        child.stdout.on('data', chunk => { output += chunk; if (output.length > 50_000) { child.kill(); finish(new Error('Windows text exceeds the supported size.')) } })
+        child.stdout.on('data', chunk => { output += chunk; if (output.length > (mode === 'preview' ? 16_001_500 : 50_000)) { child.kill(); finish(new Error('Windows text exceeds the supported size.')) } })
         child.on('error', () => finish(new Error('Windows reader could not start.')))
         child.on('close', () => finish())
       })
-    } finally { if (this.ocrChild === child) this.ocrChild = undefined }
+    } finally {
+      if (this.ocrChild === child) this.ocrChild = undefined
+      if (this.previewChild === child) this.previewChild = undefined
+    }
   }
 
   async listApps(): Promise<AllowedApp[]> {
@@ -196,6 +214,7 @@ export class WindowsAssist {
   }
 
   stop(): void {
+    this.cancelPreview()
     ++this.generation; this.running = false; this.foreground = null
     clearInterval(this.watchdog)
     this.child?.stdin.end(); this.child?.kill(); this.child = undefined

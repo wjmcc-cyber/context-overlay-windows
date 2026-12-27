@@ -2,7 +2,7 @@ import type { WebContents } from 'electron'
 
 // ChatGPT uses a separate textarea in its compact layout. Only accept known
 // composer roots, and refuse ambiguous layouts rather than targeting another editor.
-function inspectComposer(): { editor: HTMLElement | null; container: Element | null; reason: string } {
+export function inspectComposer(): { editor: HTMLElement | null; container: Element | null; reason: string } {
   const candidates = new Map<HTMLElement, Element>()
   const containerSelector = '[data-testid="composer"],[data-testid="composer-form"],#composer-background,[data-type="unified-composer"]'
   const sendSelector = 'button[data-testid="send-button"],button#composer-submit-button,button[aria-label="Send prompt"],button[aria-label="Send message"],button[aria-label="Send"]'
@@ -104,7 +104,7 @@ function composerText(editor: Element): string {
 }
 
 // Only used on the guarded ChatGPT view. No message content is evaluated as code.
-export async function submitHighlight(contents: WebContents, prompt: string, stillEnabled: () => boolean): Promise<void> {
+export async function submitHighlight(contents: WebContents, prompt: string, stillEnabled: () => boolean, send = true): Promise<void> {
   // Restoring the overlay or closing settings can briefly reflow the website.
   // Wait only before preparing a draft; never retry insertion or clicking Send.
   let ready: { missing: boolean; error: string | null } = { missing: true, error: null }
@@ -154,12 +154,13 @@ export async function submitHighlight(contents: WebContents, prompt: string, sti
       if (actual !== ${JSON.stringify(prompt.trim())}) return 'changed';
       if (form?.querySelector('img,video,audio,[data-testid="file-thumbnail"],[data-testid="attachment-preview"],button[aria-label^="Remove"]') ||
         Array.from(form?.querySelectorAll('input[type="file"]') || []).some(input => input.files?.length) || document.querySelector('[data-testid="stop-button"]')) return 'changed';
+      if (!${JSON.stringify(send)}) return "prepared";
       const {button,reason} = (${inspectSendControl.toString()})(form);
       if (!button) return 'wait:' + reason;
       button.click();
       return 'sent';
     })()`)
-    if (result === 'sent') return
+    if (result === 'sent' || result === 'prepared') return
     if (result === 'changed') throw new Error('The prepared message changed. It was not automatically sent.')
     if (typeof result === 'string' && result.startsWith('wait:')) sendReason = result.slice(5)
     await new Promise(resolve => setTimeout(resolve, 100))

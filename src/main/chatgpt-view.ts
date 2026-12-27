@@ -2,7 +2,7 @@ import { BrowserWindow, session, shell, WebContentsView } from 'electron'
 import type { WebContents, Session } from 'electron'
 import type { ProviderState } from '../shared/desktop'
 import { CHATGPT_PARTITION, CHATGPT_URL, providerDestination, providerViewBounds, safeHttpsUrl, validateFixtureOrigin } from './provider-policy.ts'
-import { highlightConnectionStatus, submitHighlight } from './highlight-provider.ts'
+import { highlightConnectionStatus, inspectComposer, submitHighlight } from './highlight-provider.ts'
 
 export class ChatGPTView {
   readonly view: WebContentsView
@@ -65,6 +65,38 @@ export class ChatGPTView {
       throw new Error('ChatGPT is not ready. Sign in and open a chat in the overlay first.')
     }
     await submitHighlight(this.view.webContents, prompt, stillEnabled)
+  }
+
+  async newWorkspaceChat(text: string, send: boolean, current: () => boolean): Promise<void> {
+    const contents = this.view.webContents
+    const supported = () => current() && !this.disposed && this.state.status === 'ready' && this.state.page === 'chatgpt' &&
+      providerDestination(contents.getURL(), this.fixtureOrigin) === 'chatgpt'
+    if (!supported()) throw new Error('ChatGPT unavailable.')
+    const opened = await contents.executeJavaScript(`(() => {
+      const {editor, container} = (${inspectComposer.toString()})();
+      if (!editor || !container || (editor.value || editor.innerText || '').trim() ||
+        document.querySelector('[data-testid="stop-button"]') ||
+        container.querySelector('img,video,audio,[data-testid="file-thumbnail"],[data-testid="attachment-preview"],button[aria-label^="Remove"]') ||
+        Array.from(container.querySelectorAll('input[type="file"]')).some(input => input.files?.length)) return false;
+      if (location.pathname === '/' && !document.querySelector('[data-message-author-role],[data-testid^="conversation-turn"]')) return true;
+      const controls = Array.from(document.querySelectorAll('[data-testid="create-new-chat-button"],[data-testid="new-chat-button"]')).filter(node => node.getClientRects().length && !node.disabled);
+      if (controls.length !== 1) return false;
+      controls[0].click();
+      return true;
+    })()`)
+    if (!opened) throw new Error('Review the current chat first.')
+    const fresh = () => supported() && new URL(contents.getURL()).pathname === '/'
+    for (let attempt = 0; attempt < 50 && current(); attempt++) {
+      if (fresh() && await contents.executeJavaScript(`(() => {
+        const {editor} = (${inspectComposer.toString()})();
+        return location.pathname === '/' && !!editor && !document.querySelector('[data-message-author-role],[data-testid^="conversation-turn"],[data-testid="stop-button"]');
+      })()`)) {
+        if (text) await submitHighlight(contents, text, fresh, send)
+        return
+      }
+      await new Promise(resolve => setTimeout(resolve, 100))
+    }
+    throw new Error('Fresh chat could not be verified.')
   }
 
   async retry(): Promise<void> {

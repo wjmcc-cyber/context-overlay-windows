@@ -75,6 +75,41 @@ export async function checkWindowsReading(overlay: OverlayWindow): Promise<void>
     await writeFile(join(dirname(fixture), 'fixture-command.txt'), 'clear')
     await new Promise(resolve => setTimeout(resolve, 400))
     assert.equal(overlay.windowsAssist.state().ocrShortcut, 'Ctrl+Alt+Shift+F11', 'test shortcut does not collide with a running personal overlay')
+    await assert.rejects(overlay.windowsAssist.previewWindow('C:\\Other\\unapproved.exe'))
+    const png = await overlay.windowsAssist.previewWindow(fixture)
+    assert.ok(png.startsWith('data:image/png;base64,iVBORw0KGgo'))
+    assert.equal(await count(), 2, 'preview never submits content')
+    overlay.setSettingsOpen(true)
+    await until(async () => await local.executeJavaScript("Boolean(document.querySelector('.visual-frame canvas'))"), 'preview controls mounted')
+    await local.executeJavaScript(`(() => {
+      const panel=document.querySelector('.visual-frame').parentElement;
+      const select=panel.querySelector('select'); select.selectedIndex=1; select.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`)
+    await until(async () => await local.executeJavaScript("!document.querySelector('.visual-frame').parentElement.querySelector('button').disabled"), 'allowed preview target')
+    await local.executeJavaScript("document.querySelector('.visual-frame').parentElement.querySelector('button').click()")
+    await until(async () => await local.executeJavaScript("!document.querySelector('.visual-frame').hidden"), 'real preview rendered')
+    await local.executeJavaScript(`(() => {
+      const frame=document.querySelector('.visual-frame'), canvas=frame.querySelector('canvas');
+      canvas.setPointerCapture=()=>{};
+      window.__mark=()=>{const rect=canvas.getBoundingClientRect();
+        for (const [type,fraction] of [['pointerdown',0.1],['pointermove',0.6],['pointerup',0.6]]) {
+          canvas.dispatchEvent(new PointerEvent(type,{bubbles:true,clientX:rect.left+rect.width*fraction,clientY:rect.top+rect.height*fraction}));
+        }
+      };
+      window.__edit=name=>Array.from(frame.parentElement.querySelectorAll('button')).find(button=>button.textContent===name).click();
+      window.__width=canvas.width; window.__mark();
+    })()`)
+    await until(async () => await local.executeJavaScript("!!document.querySelector('.visual-box')"), 'rectangle drawn')
+    await local.executeJavaScript("window.__edit('Black out')")
+    assert.deepEqual(await local.executeJavaScript("(() => {const c=document.querySelector('canvas');return Array.from(c.getContext('2d').getImageData(c.width/3,c.height/3,1,1).data)})()"), [0,0,0,255])
+    await local.executeJavaScript('window.__mark()')
+    await until(async () => await local.executeJavaScript("!!document.querySelector('.visual-box')"), 'crop rectangle drawn')
+    await local.executeJavaScript("window.__edit('Crop')")
+    assert.ok(await local.executeJavaScript("document.querySelector('canvas').width < window.__width"))
+    await local.executeJavaScript("window.__edit('Cancel')")
+    assert.equal(await local.executeJavaScript("document.querySelector('canvas').width"), 0)
+    assert.equal(await count(), 2, 'local edits and cancellation never submit')
+    overlay.setSettingsOpen(false)
     await overlay.windowsAssist.readScreen()
     assert.equal(await count(), 3, overlay.windowsAssist.state().error || 'real local Windows OCR automatically submits')
     const question = String(await remote.executeJavaScript('window.__windowsQuestions[2]'))

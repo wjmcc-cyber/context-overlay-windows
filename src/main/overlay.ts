@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
 import type { IpcMainInvokeEvent } from 'electron'
 import { basename, extname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -170,6 +170,7 @@ export class OverlayWindow {
 
   setSettingsOpen(value: unknown): void {
     this.settingsOpen = requireBoolean(value)
+    if (!this.settingsOpen) this.windowsAssist.cancelPreview()
     this.publish()
   }
 
@@ -355,6 +356,21 @@ export class OverlayWindow {
         event.senderFrame?.url || '', this.expectedUrl)) throw new Error('Untrusted IPC sender')
     }
     const noArguments = (args: unknown[]): void => { if (args.length) throw new Error('Unexpected arguments') }
+    ipcMain.handle('visual:copy', (event, ...args: unknown[]) => {
+      trusted(event)
+      const [data] = args
+      if (!this.settingsOpen || args.length !== 1 || typeof data !== 'string' || data.length > 16_000_100 ||
+        !data.startsWith('data:image/png;base64,iVBORw0KGgo')) throw new Error('Invalid preview.')
+      const image = nativeImage.createFromDataURL(data)
+      if (image.isEmpty()) throw new Error('Empty preview.')
+      return clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(image.toPNG())], { type: 'image/png' }) })])
+    })
+    ipcMain.handle('visual:preview', (event, ...args: unknown[]) => {
+      trusted(event)
+      if (!this.settingsOpen || args.length !== 1) throw new Error('Choose a window in settings.')
+      return this.windowsAssist.previewWindow(args[0])
+    })
+    ipcMain.handle('visual:cancel', (event, ...args: unknown[]) => { trusted(event); noArguments(args); this.windowsAssist.cancelPreview() })
     ipcMain.handle('windows-reading:list-apps', (event, ...args: unknown[]) => { trusted(event); noArguments(args); return this.windowsAssist.listApps() })
     ipcMain.handle('windows-reading:pick-app', async (event, ...args: unknown[]) => {
       trusted(event); noArguments(args)
@@ -440,6 +456,28 @@ export class OverlayWindow {
     workspaceCommand('workspaces:update', 2, (id, edit) => this.workspaces.update(id, edit))
     workspaceCommand('workspaces:delete', 2, (id, name) => this.imports.removeWorkspace(id, name))
     workspaceCommand('workspaces:save', 0, async () => { await this.workspaces.flush(); return this.workspaces.getState() })
+    workspaceCommand('context:new-chat', 2, async (id, revision) => {
+      const state = this.workspaces.getState()
+      const workspace = state.data.workspaces.find(item => item.id === id)
+      if (this.automaticBusy || !workspace || state.readOnly || state.data.selectedId !== id || state.revision !== revision) {
+        throw new Error('Workspace unavailable or busy.')
+      }
+      this.automaticBusy = true
+      try {
+        const preview = workspace.autoLoadContext ? await this.context.preview(id) : null
+        const current = () => !this.closingForQuit && this.workspaces.getState().revision === revision
+        const send = !!preview && workspace.autoSendContext
+        if (preview && (!preview.canCopy || preview.issues.length || preview.manualAttachments.length || !preview.text.trim())) {
+          return { preview, message: 'Review the context warnings and attach files manually. Chat unchanged.' }
+        }
+        try {
+          await this.provider.newWorkspaceChat(preview?.text || '', send, current)
+          return { preview, message: !preview ? 'New chat ready.' : send ? 'Send clicked once. Check ChatGPT for the response.' : 'Context prepared in ChatGPT. Review it before sending.' }
+        } catch {
+          return { preview, message: 'Could not confirm completion. Check the chat for drafts, attachments or a sent message before using Copy context. No automatic retry.' }
+        }
+      } finally { this.automaticBusy = false }
+    })
     workspaceCommand('context:preview', 1, id => this.context.preview(id))
     workspaceCommand('context:copy', 1, token => this.context.copy(token))
     workspaceCommand('context:discard', 1, token => this.context.discard(token))

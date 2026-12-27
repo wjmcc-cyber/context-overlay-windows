@@ -37,3 +37,9 @@ The helper files are included as `windows-helper` resources for packaging. The u
 Focused tests cover old-setting migration, strict permission validation, exact executable matching, disabled OCR, stale permission removal and cancelling configuration during asynchronous app validation. The existing browser/native lifecycle checks remain separate. CI compiles the Windows helper and runs policy and closed-app setup tests; the full native OCR check requires an interactive Windows desktop with OCR languages installed.
 
 References: [Microsoft UI Automation selected ranges](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationclient/nf-uiautomationclient-iuiautomationtextpattern-getselection), [Windows OCR](https://learn.microsoft.com/en-us/uwp/api/windows.media.ocr.ocrengine.recognizeasync).
+
+## Visual context
+
+In Settings, choose an allowed executable under **Visual context** and click **Capture in 4 seconds**. Switch to the intended window and keep it active through capture. The helper requests one window image and checks its foreground identity and Windows capture permissions. Return to settings to review it. Drag a rectangle and choose **Crop** or **Black out**. Repeat as needed. Cancel or close settings to discard the preview.
+
+**Copy reviewed image** writes the edited PNG to Windows clipboard. Paste into ChatGPT, add an analysis question and review before sending. Clipboard history or sync may retain copies. No automatic image upload occurs. The separate automatic selection and OCR modes can still send text when enabled. For local-only review, pause them before working with sensitive text.

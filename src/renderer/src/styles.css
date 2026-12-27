@@ -92,3 +92,6 @@ button:disabled { opacity: 0.5; cursor: default; }
   .settings-open .provider-main { display: none; }
   .settings-panel { width: 100%; flex-basis: 100%; }
 }
+.visual-frame { position: relative; margin: 10px 0; }
+.visual-frame canvas { display: block; width: 100%; touch-action: none; cursor: crosshair; }
+.visual-box { position: absolute; outline: 2px solid #19dbbd; background: #19dbbd30; pointer-events: none; }

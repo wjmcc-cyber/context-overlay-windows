@@ -1,4 +1,4 @@
-param([ValidateSet('apps','watch','ocr','selftest')][string]$Mode)
+param([ValidateSet('apps','watch','ocr','preview','selftest')][string]$Mode)
 $ErrorActionPreference = 'Stop'
 [Console]::InputEncoding = New-Object System.Text.UTF8Encoding($false)
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
@@ -22,6 +22,15 @@ try {
   $paths = @($config.paths)
   if ($paths.Count -gt 20 -or $paths.Count -lt 1) { throw 'No allowed apps.' }
   function IsAllowed($Info) { return $null -ne $Info -and $paths -contains $Info.Path }
+  if ($Mode -eq 'preview') {
+    $target = [ContextOverlay.WindowsReader]::Foreground()
+    if (!(IsAllowed $target)) { Emit @{type='error';code='not-allowed'}; exit }
+    [byte[]]$image = [ContextOverlay.WindowsReader]::Capture($target)
+    $after = [ContextOverlay.WindowsReader]::Foreground()
+    if (!(IsAllowed $after) -or $target.Handle -ne $after.Handle -or $target.Pid -ne $after.Pid -or $target.Path -ne $after.Path) { throw 'Changed window.' }
+    if ($image.Length -gt 12000000) { throw 'Oversized image.' }
+    Emit @{type='preview';path=$target.Path;png=[Convert]::ToBase64String($image)}; exit
+  }
   if ($Mode -eq 'ocr') {
     $foreground = [ContextOverlay.WindowsReader]::Foreground()
     if (!(IsAllowed $foreground)) { Emit @{type='error'; code='not-allowed'}; exit }

@@ -12,6 +12,9 @@ export interface DesktopInfo {
   setOpacity(value: number): Promise<DesktopWindowState>
   setCaptureProtection(value: boolean): Promise<DesktopWindowState>
   setHighlightAssist(value: boolean): Promise<void>
+  copyWindowPreview(data: string): Promise<void>
+  previewWindow(path: string): Promise<string>
+  cancelWindowPreview(): Promise<void>
   listWindowsApps(): Promise<AllowedApp[]>
   allowWindowsAppFile(): Promise<boolean>
   setWindowsAssist(value: WindowsAssistPreferences): Promise<void>
@@ -28,6 +31,7 @@ export interface DesktopInfo {
   updateWorkspace(id: string, edit: WorkspaceEdit): Promise<WorkspaceState>
   deleteWorkspace(id: string, confirmedName: string): Promise<WorkspaceState>
   saveWorkspaces(): Promise<WorkspaceState>
+  newWorkspaceChat(id: string, revision: number): Promise<{ preview: ContextPreview | null; message: string }>
   previewContext(id: string): Promise<ContextPreview>
   copyContext(token: string): Promise<ContextCopyResult>
   discardContext(token: string): Promise<void>

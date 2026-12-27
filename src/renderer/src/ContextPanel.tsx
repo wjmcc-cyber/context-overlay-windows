@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import type { ContextPreview } from '../../shared/context'
 
-export function ContextPanel({ workspaceId, revision }: { workspaceId: string; revision: number }): React.JSX.Element {
+export function ContextPanel({ workspaceId, revision, disabled, send }: { workspaceId: string; revision: number; disabled: boolean; send: boolean }): React.JSX.Element {
   const [preview, setPreview] = useState<ContextPreview | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -11,6 +11,17 @@ export function ContextPanel({ workspaceId, revision }: { workspaceId: string; r
     const token = preview?.token
     return () => { if (token) void window.contextOverlay.discardContext(token).catch(() => {}) }
   }, [preview?.token])
+
+  const [status, setStatus] = useState('')
+  async function newChat(): Promise<void> {
+    setBusy(true); setError(null); setCopied(null); setPreview(null)
+    setStatus('Preparing workspace and opening ChatGPT…')
+    try {
+      const result = await window.contextOverlay.newWorkspaceChat(workspaceId, revision)
+      setPreview(result.preview); setStatus(result.message)
+    } catch { setStatus('Workspace changed or another request is busy. Use Preview context to review the latest text.') }
+    finally { setBusy(false) }
+  }
 
   async function prepare(): Promise<void> {
     setBusy(true); setError(null); setCopied(null); setPreview(null)
@@ -31,7 +42,9 @@ export function ContextPanel({ workspaceId, revision }: { workspaceId: string; r
 
   return <section className="context-panel" aria-label="Manual context transfer">
     <h3>Context for ChatGPT</h3>
-    <p className="workspace-hint">Preview instructions, notes and selected file text before copying. Instructions are ordinary chat text, not system instructions. Preparing context stays local.</p>
+    <button type="button" id="workspace-new-chat" disabled={busy || disabled} onClick={() => { void newChat() }}>{send ? 'New chat and send context' : 'New chat'}</button>
+    {status && <p role="status">{status}</p>}
+    <p className="workspace-hint">Preview instructions, notes and selected file text before copying. Instructions are ordinary chat text, not system instructions. Preview stays local. New chat shares prepared text with the ChatGPT website when automatic loading is on.</p>
     <button type="button" disabled={busy} onClick={() => { void prepare() }}>Preview context</button>
     {busy && <p role="status">Preparing or copying context locally…</p>}
     {error && <p role="alert" className="workspace-error">{error}</p>}

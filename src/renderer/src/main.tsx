@@ -4,6 +4,7 @@ import type { DesktopWindowState, ProviderState } from '../../shared/desktop'
 import type { WorkspaceState } from '../../shared/workspaces'
 import { WorkspacePanel } from './WorkspacePanel'
 import { WindowsReadingPanel } from './WindowsReadingPanel'
+import { VisualPanel } from './VisualPanel'
 import './styles.css'
 
 function App(): React.JSX.Element {
@@ -149,6 +150,7 @@ function App(): React.JSX.Element {
           <output htmlFor="opacity">{Math.round((windowState?.opacity ?? 1) * 100)}%</output>
           <button type="button" disabled={!windowState} onClick={() => changeOpacity(100)}>Reset to 100%</button>
         </div>
+        {windowState?.settingsOpen && windowState.visible && <VisualPanel apps={windowState.windowsAssist.apps} />}
         <WindowsReadingPanel state={windowState?.windowsAssist} />
         <section className="capture-settings" aria-label="Automatic highlighted-text questions">
           <label htmlFor="highlight-assist">

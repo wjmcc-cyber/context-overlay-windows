@@ -60,11 +60,18 @@ namespace ContextOverlay {
       } catch { }
       return "";
     }
+    [DllImport("user32.dll")] static extern bool GetWindowDisplayAffinity(IntPtr window, out uint affinity);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    static void CheckWindow(ForegroundApp app) {
+      uint affinity; IntPtr handle=new IntPtr(app.Handle);
+      if (IsIconic(handle) || !GetWindowDisplayAffinity(handle,out affinity) || affinity!=0) throw new InvalidOperationException();
+      var focus=AutomationElement.FocusedElement;
+      if (focus==null || focus.Current.ProcessId!=app.Pid || focus.Current.IsPassword) throw new InvalidOperationException();
+    }
     public static byte[] Capture(ForegroundApp app) {
       ForegroundApp current=Foreground();
       if (current==null || current.Handle!=app.Handle || current.Pid!=app.Pid) throw new InvalidOperationException();
-      AutomationElement focus=AutomationElement.FocusedElement;
-      if (focus!=null && focus.Current.IsPassword) throw new InvalidOperationException();
+      CheckWindow(app);
       try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
       Rect rect;
       if (!GetWindowRect(new IntPtr(app.Handle),out rect)) throw new InvalidOperationException();
@@ -75,6 +82,7 @@ namespace ContextOverlay {
           IntPtr dc=graphics.GetHdc(); bool ok;
           try { ok=PrintWindow(new IntPtr(app.Handle),dc,2); } finally { graphics.ReleaseHdc(dc); }
           if (!ok) throw new InvalidOperationException();
+          CheckWindow(app);
         }
         int max=Math.Max(width,height); double scale=max>2400 ? 2400.0/max : 1;
         using (Bitmap resized=new Bitmap(image,(int)(width*scale),(int)(height*scale)))
